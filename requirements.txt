@@ -4,4 +4,7 @@ matplotlib
 seaborn
 scikit-learn
 streamlit
+joblib
+jupyter
+ipykernel
 ruff
