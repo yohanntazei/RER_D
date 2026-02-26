@@ -1,3 +1,6 @@
 tardis_project.pdf
 project_dataset.csv
 /.venv
+
+# IDE
+.idea/
