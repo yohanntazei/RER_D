@@ -5,6 +5,7 @@ Ce dépot contient un projet de Data Science autour des retards lors de trajets 
 ```bash
 ├── README.md             # Documentation du projet
 ├── cleaned_dataset.csv   # Dataset nettoyé
+├── dataset.csv           # Dataset de base
 ├── model.joblib          # Modèles entraînés
 ├── requirements.txt      # Dépendances Phython
 ├── tardis_dashboard.py   # Application Streamlit
