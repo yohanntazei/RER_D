@@ -26,7 +26,7 @@ variables_modele = artefact["variables_modele"]
 metriques = artefact["metriques"]
 
 # Sidebar (filtres)
-st.sidebar.title("🔍 Filtres")
+st.sidebar.title("Filtres")
 
 # Filtre par année
 annees = sorted(donnees["annee"].unique())
