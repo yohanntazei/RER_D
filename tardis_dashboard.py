@@ -181,7 +181,7 @@ with col_viz2:
     plt.close()
 
 # Heatmap
-st.header("Carte de chaleur — Année × Mois")
+st.header("Heatmap — Année × Mois")
 
 donnees_heatmap = (
     donnees_filtrees.groupby(["annee", "mois"])["retard_moy_tous_arrivee"]
