@@ -7,6 +7,7 @@ import pandas as pd
 import seaborn as sns
 import streamlit as st
 
+
 # Données / modèle
 @st.cache_data
 def charger_donnees():
@@ -66,8 +67,7 @@ service_selectionne = st.sidebar.selectbox("Type de service", services)
 
 # Filtre par gare
 toutes_gares = sorted(
-    set(donnees["gare_depart"].unique())
-    | set(donnees["gare_arrivee"].unique())
+    set(donnees["gare_depart"].unique()) | set(donnees["gare_arrivee"].unique())
 )
 gare_selectionnee = st.sidebar.selectbox(
     "Filtrer par gare (départ ou arrivée)", ["Toutes"] + toutes_gares
