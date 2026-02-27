@@ -1,6 +1,6 @@
 tardis_project.pdf
-project_dataset.csv
 /.venv
+/.ruff_cache
 
 # IDE
 .idea/

@@ -1,5 +1,5 @@
 # TARDIS - RER D
-Ce dépot contient un projet de Data Science autour des retards lors de trajets en train : exploration des données, entraînement d'un modèle de Machine Learning, puis une application Streamlit pour visualiser les retards et faire réaliser une prédiction de retard.
+Ce dépot contient un projet de Data Science autour des retards lors de trajets en train : exploration des données, entraînement des modèles de Machine Learning, puis une application Streamlit pour visualiser les retards et faire réaliser une prédiction de retard.
 
 ## Contenu du dépot
 ```bash
@@ -9,7 +9,7 @@ Ce dépot contient un projet de Data Science autour des retards lors de trajets 
 ├── requirements.txt      # Dépendances Phython
 ├── tardis_dashboard.py   # Application Streamlit
 ├── tardis_eda.ipynb      # Notebook d'exploration (EDA)
-└── tardis_model.ipynb    # Notebook d'entraînement du modèle
+└── tardis_model.ipynb    # Notebook d'entraînement des modèles
 ```
 
 ## Prérequis
