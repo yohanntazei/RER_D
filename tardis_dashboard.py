@@ -1,36 +1,44 @@
-""" RER D """
+"""RER D"""
 
 import joblib
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
 import streamlit as st
 
-# Chargement données et modèles
+# Données / modèle
 @st.cache_data
-def load_data():
-    df = pd.read_csv("cleaned_dataset.csv", sep=";")
-    df["Date"] = pd.to_datetime(df["Date"])
-    return df
+def charger_donnees():
+    return pd.read_csv("cleaned_dataset.csv")
+
 
 @st.cache_resource
-def load_model():
+def charger_modele():
     return joblib.load("model.joblib")
 
-data = load_data()
-model = load_model()
 
-# Sidebar (Option filtres)
-st.sidebar.title("Filtres")
+donnees = charger_donnees()
+artefact = charger_modele()
+modele = artefact["modele"]
+encodeurs = artefact["encodeurs"]
+variables_modele = artefact["variables_modele"]
+metriques = artefact["metriques"]
 
-services = sorted(data["Service"].unique())
-selected_services = st.sidebar.multiselect("Service", services, default=services)
+# Sidebar (filtres)
+st.sidebar.title("🔍 Filtres")
 
-years = sorted(data["annee"].unique())
-selected_years = st.sidebar.multiselect("Année", years, default=years)
+# Filtre par année
+annees = sorted(donnees["annee"].unique())
+annees_selectionnees = st.sidebar.slider(
+    "Plage d'années",
+    min_value=int(min(annees)),
+    max_value=int(max(annees)),
+    value=(int(min(annees)), int(max(annees))),
+)
 
-available_months = sorted(data[data["annee"].isin(selected_years)]["mois"].unique())
-all_month_labels = {
+# Filtre par mois
+noms_mois = {
     1: "Janvier",
     2: "Février",
     3: "Mars",
@@ -44,127 +52,249 @@ all_month_labels = {
     11: "Novembre",
     12: "Décembre",
 }
-
-month_options = {all_month_labels.get(m, str(m)): int(m) for m in available_months}
-selected_month_labels = st.sidebar.multiselect(
+mois_disponibles = sorted(donnees["mois"].unique())
+mois_selectionnes = st.sidebar.multiselect(
     "Mois",
-    list(month_options.keys()),
-    default=list(month_options.keys()),
+    options=mois_disponibles,
+    default=mois_disponibles,
+    format_func=lambda x: noms_mois.get(x, str(x)),
 )
-selected_months = [month_options[label] for label in selected_month_labels]
 
-stations = sorted(data["Gare de départ"].unique())
-selected_stations = st.sidebar.selectbox("Gare de départ", ["Toutes"] + stations)
+# Filtre par service
+services = ["Tous"] + sorted(donnees["service"].unique().tolist())
+service_selectionne = st.sidebar.selectbox("Type de service", services)
 
-filtered = data[
-    (data["Service"].isin(selected_services))
-    & (data["annee"].isin(selected_years))
-    & (data["mois"].isin(selected_months))
-]
-if selected_stations != "Toutes":
-    filtered = filtered[filtered["Gare de départ"] == selected_stations]
+# Filtre par gare
+toutes_gares = sorted(
+    set(donnees["gare_depart"].unique())
+    | set(donnees["gare_arrivee"].unique())
+)
+gare_selectionnee = st.sidebar.selectbox(
+    "Filtrer par gare (départ ou arrivée)", ["Toutes"] + toutes_gares
+)
 
-# Titre + KPIs
+# Application des filtres
+masque = (
+    (donnees["annee"] >= annees_selectionnees[0])
+    & (donnees["annee"] <= annees_selectionnees[1])
+    & (donnees["mois"].isin(mois_selectionnes))
+)
+if service_selectionne != "Tous":
+    masque &= donnees["service"] == service_selectionne
+if gare_selectionnee != "Toutes":
+    masque &= (donnees["gare_depart"] == gare_selectionnee) | (
+        donnees["gare_arrivee"] == gare_selectionnee
+    )
+
+donnees_filtrees = donnees[masque]
+
+# RER D
 st.title("RER D")
-st.markdown("Vos trains seront peut-être en retard mais vous le saurez toujours à l'heure.")
+st.markdown(
+    "Vos trains seront peut-être en retard mais vous le saurez toujours à l'heure."
+)
 
-col1, col2, col3 = st.columns(3)
+# Statistiques clés
+st.header("Statistiques clés")
 
-avg_delay = filtered["Retard moyen de tous les trains à l'arrivée"].mean()
-col1.metric("Retard moyen (min)", f"{avg_delay:.2f} min")
+col1, col2, col3, col4 = st.columns(4)
 
-total_trips = filtered["Nombre de circulations prévues"].sum()
-col2.metric("Total de trajets prévus", f"{int(total_trips):,}".replace(",", " "))
+with col1:
+    total_trajets = int(donnees_filtrees["nb_trains_prevus"].sum())
+    st.metric("Trajets prévus", f"{total_trajets:,}")
 
-total_retard = filtered["Nombre de trains en retard à l'arrivée"].sum()
-punctuality = (1 - total_retard / total_trips) * 100 if total_trips > 0 else 0.0
-col3.metric("Taux de ponctualité", f"{punctuality:.1f}%")
-if punctuality < 90:
-    col3.warning("Attention, le taux de ponctualité est bas.")
-elif punctuality > 99:
-    col3.success("Le taux de ponctualité est élevé.")
-else:
-    col3.info("Le taux de ponctualité est moyen.")
+with col2:
+    retard_moyen = donnees_filtrees["retard_moy_tous_arrivee"].mean()
+    st.metric("Retard moyen arrivée", f"{retard_moyen:.2f} min")
+
+with col3:
+    ponctualite = donnees_filtrees["taux_ponctualite"].mean() * 100
+    st.metric("Taux de ponctualité", f"{ponctualite:.1f}%")
+
+with col4:
+    taux_annul = donnees_filtrees["taux_annulation"].mean() * 100
+    st.metric("Taux d'annulation", f"{taux_annul:.1f}%")
+
+mois_txt = (
+    ", ".join(noms_mois[m] for m in sorted(mois_selectionnes))
+    if len(mois_selectionnes) < 12
+    else "tous"
+)
+st.caption(
+    f"{len(donnees_filtrees):,} enregistrements "
+    f"({annees_selectionnees[0]}–{annees_selectionnees[1]}, "
+    f"mois: {mois_txt}, "
+    f"service: {service_selectionne}, gare: {gare_selectionnee})"
+)
 
 # Visualisations
-st.header("Visualisation des retards à l'arrivée")
-fig1, ax1 = plt.subplots(figsize=(10, 4))
-sns.histplot(
-    filtered["Retard moyen de tous les trains à l'arrivée"].dropna(),
-    bins=40,
-    kde=True,
-    ax=ax1,
-)
-ax1.set_xlabel("Retard moyen (min)")
-ax1.set_ylabel("Fréquence")
-st.pyplot(fig1)
+## Retards
+st.header("Distribution des retards")
 
-st.header("Top 15 - Retard moyen par gare de départ")
-top_stations = (
-    filtered.groupby("Gare de départ")[
-        "Retard moyen de tous les trains à l'arrivée"
+col_viz1, col_viz2 = st.columns(2)
+
+with col_viz1:
+    fig, ax = plt.subplots(figsize=(8, 4))
+    donnees_viz = donnees_filtrees["retard_moy_tous_arrivee"]
+    ax.hist(donnees_viz, bins=40, edgecolor="black", alpha=0.7, color="steelblue")
+    if len(donnees_viz) > 0:
+        ax.axvline(
+            donnees_viz.mean(),
+            color="red",
+            linestyle="--",
+            label=f"Moyenne : {donnees_viz.mean():.1f} min",
+        )
+    ax.set_xlabel("Retard moyen à l'arrivée (min)")
+    ax.set_ylabel("Fréquence")
+    ax.set_title("Distribution des retards moyens")
+    ax.legend()
+    st.pyplot(fig)
+    plt.close()
+
+with col_viz2:
+    fig, ax = plt.subplots(figsize=(8, 4))
+    etiq_mois = [
+        "Jan",
+        "Fév",
+        "Mar",
+        "Avr",
+        "Mai",
+        "Jun",
+        "Jul",
+        "Aoû",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Déc",
     ]
+    retards_mois = donnees_filtrees.groupby("mois")["retard_moy_tous_arrivee"].mean()
+    ax.bar(retards_mois.index, retards_mois.values, color="steelblue")
+    ax.set_xticks(range(1, 13))
+    ax.set_xticklabels(etiq_mois, fontsize=9)
+    ax.set_xlabel("Mois")
+    ax.set_ylabel("Retard moyen (min)")
+    ax.set_title("Retard moyen par mois")
+    for i, v in zip(retards_mois.index, retards_mois.values):
+        if not np.isnan(v):
+            ax.text(i, v + 0.05, f"{v:.1f}", ha="center", fontsize=8)
+    st.pyplot(fig)
+    plt.close()
+
+# Heatmap
+st.header("Carte de chaleur — Année × Mois")
+
+donnees_heatmap = (
+    donnees_filtrees.groupby(["annee", "mois"])["retard_moy_tous_arrivee"]
     .mean()
-    .sort_values(ascending=False)
-    .head(15)
+    .unstack(fill_value=np.nan)
 )
-fig2, ax2 = plt.subplots(figsize=(10, 5))
-sns.barplot(x=top_stations.values, y=top_stations.index, ax=ax2, palette="Reds_r")
-ax2.set_xlabel("Retard moyen (min)")
-ax2.set_ylabel("")
-st.pyplot(fig2)
 
-# Prédictions
-st.header("Prédire le retard d'un trajet")
-pred_col1, pred_col2 = st.columns(2)
-with pred_col1:
-    pred_service = st.selectbox("Service", services, key="pred_service",)
-    pred_depart = st.selectbox("Gare de départ", stations, key="pred_depart")
-    pred_arrivee = st.selectbox("Gare d'arrivée", sorted(data["Gare d'arrivée"].unique()), key="pred_arrivee",)
+if not donnees_heatmap.empty:
+    fig, ax = plt.subplots(figsize=(12, max(3, len(donnees_heatmap) * 0.5)))
+    etiq = [
+        "Jan",
+        "Fév",
+        "Mar",
+        "Avr",
+        "Mai",
+        "Jun",
+        "Jul",
+        "Aoû",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Déc",
+    ]
+    sns.heatmap(
+        donnees_heatmap,
+        annot=True,
+        fmt=".1f",
+        cmap="YlOrRd",
+        xticklabels=etiq,
+        ax=ax,
+        cbar_kws={"label": "Retard moyen (min)"},
+    )
+    ax.set_title("Retard moyen à l'arrivée (Année × Mois)")
+    ax.set_ylabel("Année")
+    ax.set_xlabel("Mois")
+    plt.tight_layout()
+    st.pyplot(fig)
+    plt.close()
+else:
+    st.info("Aucune donnée pour les filtres sélectionnés.")
 
-with pred_col2:
+# Prédire les retards
+st.header("Prédiction de retard")
+st.markdown(
+    "Entrez les paramètres du trajet pour obtenir une estimation du retard moyen à l'arrivée."
+)
+
+col_pred1, col_pred2 = st.columns(2)
+
+with col_pred1:
+    gares_depart = sorted(encodeurs["gare_depart"].classes_.tolist())
+    pred_depart = st.selectbox("Gare de départ", gares_depart)
+
+    gares_arrivee = sorted(encodeurs["gare_arrivee"].classes_.tolist())
+    pred_arrivee = st.selectbox("Gare d'arrivée", gares_arrivee)
+
+    pred_service = st.selectbox(
+        "Type de service", sorted(encodeurs["service"].classes_.tolist())
+    )
+
+with col_pred2:
     pred_duree = st.number_input(
-        "Durée moyenne du trajet (min)",
-        min_value=10,
-        max_value=600,
-        value=120,
+        "Durée du trajet (min)", min_value=10, max_value=600, value=120
     )
-    pred_circulation = st.number_input(
-        "Nombre de circulations prévues",
-        min_value=1,
-        max_value=5000,
-        value=300,
+    pred_trains = st.number_input(
+        "Nombre de trains prévus", min_value=1, max_value=1000, value=200
     )
-    pred_annee = st.selectbox("Année du trajet", years, key="pred_annee")
-    pred_mois = st.selectbox(
-        "Mois du trajet",
-        list(all_month_labels.keys()),
-        format_func=lambda m: all_month_labels[m],
-        key="pred_mois",
-    )
+    pred_mois = st.selectbox("Mois", mois_disponibles)
+    pred_annee = st.slider("Année", int(min(annees)), int(max(annees)), 2025)
 
-if st.button("Prédire le retard"):
-    pred_date = pd.to_datetime(f"{pred_annee}-{pred_mois:02d}-01")
+if st.button("Prédire le retard", type="primary"):
+    try:
+        est_intl = 1 if pred_service == "International" else 0
 
+        dep_enc = encodeurs["gare_depart"].transform([pred_depart])[0]
+        arr_enc = encodeurs["gare_arrivee"].transform([pred_arrivee])[0]
+        svc_enc = encodeurs["service"].transform([pred_service])[0]
 
-    pred_date_ordinal = int(pred_date.toordinal())
+        variables = pd.DataFrame(
+            [
+                [
+                    dep_enc,
+                    arr_enc,
+                    svc_enc,
+                    pred_duree,
+                    pred_trains,
+                    pred_mois,
+                    pred_annee,
+                    est_intl,
+                ]
+            ],
+            columns=variables_modele,
+        )
 
-    input_df = pd.DataFrame(
-        {
-            "Date": [pred_date_ordinal],
-            "Service": [pred_service],
-            "Gare de départ": [pred_depart],
-            "Gare d'arrivée": [pred_arrivee],
-            "Durée moyenne du trajet": [pred_duree],
-            "Nombre de circulations prévues": [pred_circulation],
-        }
-    )
+        prediction = modele.predict(variables)[0]
 
-    input_encoded = pd.get_dummies(input_df, dtype=int)
-    input_encoded = input_encoded.reindex(
-        columns=model.feature_names_in_,
-        fill_value=0,
-    )
+        st.success(f"**Retard moyen prédit à l'arrivée : {prediction:.2f} minutes**")
 
-    prediction = model.predict(input_encoded)[0]
-    st.success(f"Retard estimé : **{prediction:.2f} minutes**")
+        st.markdown("**Contexte de la prédiction :**")
+        st.markdown(
+            f"- Trajet : {pred_depart} → {pred_arrivee}\n"
+            f"- Service : {pred_service} | Mois : {noms_mois[pred_mois]} | Année : {pred_annee}\n"
+            f"- Durée : {pred_duree} min | Trains prévus : {pred_trains}"
+        )
+
+        st.caption(
+            f"Modèle : Gradient Boosting | R²={metriques['r2']:.3f} | "
+            f"RMSE={metriques['rmse']:.2f} min | MAE={metriques['mae']:.2f} min"
+            f"Le modèle peut faire des erreurs vérifier toujours vos trajets."
+        )
+
+    except ValueError as e:
+        st.error(
+            f"Erreur de prédiction : {e}. "
+            "La gare ou le service sélectionné n'est peut-être pas dans les données d'entraînement."
+        )
